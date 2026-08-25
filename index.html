@@ -220,8 +220,11 @@ nav button[aria-current="page"]::before{right:26%;left:26%}
 .item .v:hover{border-color:var(--line);background:var(--sunk)}
 .vin{width:96px;background:var(--sunk);border:1px solid var(--accent);color:var(--ink);padding:7px 9px;border-radius:9px;
   font-family:'DM Mono',monospace;font-size:13.5px;text-align:left;direction:ltr}
-.del{background:none;border:0;color:var(--line-2);font-size:19px;cursor:pointer;padding:4px 7px;border-radius:8px;line-height:1;transition:color .16s}
-.del:hover{color:var(--new)}
+.del{background:var(--warn-bg);border:1px solid var(--warn-bd);color:var(--warn-fg);
+  font-family:inherit;font-size:12.5px;font-weight:800;cursor:pointer;
+  min-width:60px;min-height:40px;padding:0 12px;border-radius:11px;line-height:1;flex:none;
+  transition:background .16s,color .16s}
+.del:active{background:var(--new);color:#fff;border-color:var(--new)}
 .empty{text-align:center;color:var(--muted);padding:32px 20px;font-size:13.5px}
 .empty b{display:block;color:var(--ink);font-weight:800;margin-bottom:6px;font-size:15px}
 
@@ -259,10 +262,10 @@ nav button[aria-current="page"]::before{right:26%;left:26%}
 
 <div class="syncbar">
   <i class="sdot" id="sDot"></i><span class="stxt" id="sTxt">بيفتح…</span>
-  <button class="sbtn" id="sBtn">خُد نسخة</button>
 </div>
 
 <section id="vLog">
+  <div id="deadWarn" class="warn hide"></div>
   <p class="verdict" id="verdict">—</p>
   <div class="hero" id="hero">
     <span class="ring"></span>
@@ -279,6 +282,8 @@ nav button[aria-current="page"]::before{right:26%;left:26%}
   <div class="grp"><div class="grp-h"><i class="dot" style="background:var(--new)"></i><span>غير مخطط</span><i class="ln"></i></div><div class="chips" id="cN"></div></div>
   <button class="save" id="save" disabled>سجّل</button>
   <div class="chain" id="chain"></div>
+  <h2 id="recentH">آخر المصاريف</h2>
+  <div class="card" id="recent"></div>
   <div class="card">
     <p class="ttl">الشهر ده مقابل الخطة</p>
     <div class="paceNote" id="paceNote"></div>
@@ -311,15 +316,14 @@ nav button[aria-current="page"]::before{right:26%;left:26%}
   <h2>كل مصاريف الشهر</h2><div class="card" id="histList"></div>
   <h2>تشخيص الحفظ</h2>
   <div class="card" id="probeCard"></div>
-  <h2>نسخة احتياطية</h2>
+  <h2>نقل الداتا لموبايل تاني</h2>
   <div class="card">
-    <p class="ttl" style="margin-bottom:10px">كل الشهور — انسخها واحفظها عندك</p>
+    <p class="ttl" style="margin-bottom:10px">مصاريفك محفوظة على الموبايل ده تلقائي. الزرار دي بس لو غيّرت الموبايل.</p>
     <div class="row2">
-      <button class="btn solid" id="expAll">نزّل ملف نسخة</button>
-      <button class="btn" id="impAll">استرجع من ملف</button>
+      <button class="btn solid" id="expAll">احفظ ملف</button>
+      <button class="btn" id="impAll">افتح ملف محفوظ</button>
     </div>
     <input type="file" id="impFile" accept=".json,application/json" class="hide">
-    <button class="btn" id="expClip" style="width:100%;margin-top:9px">انسخ الداتا كنص</button>
   </div>
 </section>
 
@@ -399,7 +403,7 @@ function setSync(state,note){
   if(!d)return;
   d.className='sdot'+(state==='ok'?' ok':state==='wait'?' wait':state==='err'?' err':'');
   const msgs={boot:'بيفتح…',ok:'محفوظ على الموبايل ✓',wait:'بيحفظ…',
-              err:'التخزين مقفول — الداتا في الذاكرة بس، خُد نسخة فورًا'};
+              err:'⚠ الموبايل مش بيسمح بالحفظ — افتح التطبيق من الأيقونة'};
   t.textContent=note||msgs[state]||'';
 }
 
@@ -427,7 +431,7 @@ function markDirty(){
 }
 function persist(){
   const a=lsWrite();
-  if(!a)setSync('wait','بيحفظ في النسخة التانية…');
+  if(!a)setSync('wait','بيحفظ…');
   clearTimeout(saveTimer);
   saveTimer=setTimeout(async()=>{
     const b=await idbPut();
@@ -588,10 +592,6 @@ const bTot=b=>data.daily.filter(d=>d.b===b).reduce((s,d)=>s+d.a,0);
 
 function load(){ bindMonth(); render(); }
 
-$('sBtn').onclick=()=>{
-  const ok=dlFile('daftar-'+stamp()+'.json',JSON.stringify(doc));
-  toast(ok?'نزلت نسخة على الموبايل':'التنزيل مش شغال — استخدم «انسخ كل الداتا»');
-};
 $('mLabel').onclick=()=>{ Y=now.getFullYear(); M=now.getMonth()+1;
   if(idx(Y,M)<idx(...FIRST)){Y=FIRST[0];M=FIRST[1];}
   if(idx(Y,M)>idx(...LAST)){Y=LAST[0];M=LAST[1];}
@@ -621,7 +621,7 @@ function renderRail(){
 function render(){
   $('mLabel').textContent=`${AR[M-1]} ${Y}`;
   renderHero(); renderQuick(); renderMeters(); renderTrend();
-  renderClose(); renderRollup(); renderStreak(); renderBreakdown(); renderHist(); renderProbe();
+  renderClose(); renderRollup(); renderStreak(); renderBreakdown(); renderHist(); renderRecent(); renderProbe();
 }
 const paceFrac=()=>isPast()?1:(isNow()?now.getDate()/daysIn(Y,M):0);
 function renderHero(){
@@ -757,7 +757,16 @@ function renderTrend(){
       <span class="d" style="color:${dv>=0?'var(--ess)':'var(--new)'}">${sgn(dv)}</span></div>`;
   }).join('')+`<div style="font-size:10.5px;color:var(--muted);margin-top:10px;line-height:1.6">العمود الأخير = فرقك عن الخطة · الشريط العلوي أساسية، السفلي فرعية</div>`;
 }
+function renderDead(){
+  const w=$('deadWarn'); if(!w)return;
+  const dead=(probe.ls!=='يعمل'&&probe.idb!=='يعمل'&&probe.idb!=='لسه');
+  w.classList.toggle('hide',!dead);
+  if(dead)w.innerHTML='<b>الحفظ مش شغال في المكان ده.</b><br>'+
+    'المتصفح اللي فاتح فيه التطبيق مانع التخزين. اقفله وافتحه من أيقونة الشاشة الرئيسية، '+
+    'مش من لينك جوه واتساب أو الميل.';
+}
 function renderProbe(){
+  renderDead();
   const box=$('probeCard'); if(!box)return;
   let n=0; Object.values(doc.months||{}).forEach(m=>{n+=((m&&m.daily)||[]).length;});
   const row=(k,v,bad)=>`<div class="fld"><label>${k}</label>
@@ -879,40 +888,55 @@ function renderSurvival(){
   box.innerHTML=`${gap>=0?'✓ إنت فوق خط النجاة بـ':'⚠ إنت تحت خط النجاة بـ'} <b>${fmt(Math.abs(gap))}</b> ج
     <small>ثروتك الكلية ${fmt(wealth)} · خط النجاة ${fmt(line)} · ${AR[M-1]} ${Y}</small>`;
 }
+function renderRecent(){
+  const box=$('recent'), h=$('recentH');
+  const rows=[...data.daily].sort((a,b)=>b.t-a.t).slice(0,4);
+  if(!rows.length){box.classList.add('hide');h.classList.add('hide');return;}
+  box.classList.remove('hide');h.classList.remove('hide');
+  box.innerHTML='';
+  rows.forEach(d=>box.appendChild(itemRow(d)));
+  if(data.daily.length>4){
+    const more=document.createElement('div');
+    more.style.cssText='font-size:11px;color:var(--muted);text-align:center;padding-top:10px';
+    more.textContent=`+ ${data.daily.length-4} كمان في تاب «تحليل»`;
+    box.appendChild(more);
+  }
+}
+function itemRow(d){
+  const el=document.createElement('div'); el.className='item';
+  const dt=new Date(d.t);
+  el.innerHTML=`<i class="bar" style="background:${COLOR[d.b]}"></i>
+    <div class="t"><b>${d.c}</b><small>${dt.getDate()} ${AR[dt.getMonth()]} · ${BUCKET[d.b]}</small></div>
+    <div class="v" role="button" tabindex="0" title="دوس عشان تعدّل">${fmt(d.a)}</div>
+    <button class="del" aria-label="امسح المصروف ده">امسح</button>`;
+  const vEl=el.querySelector('.v');
+  const startEdit=()=>{
+    if(editing)return; editing=d.id;
+    const inp=document.createElement('input');
+    inp.className='vin'; inp.inputMode='decimal'; inp.value=d.a;
+    vEl.replaceWith(inp); inp.focus(); inp.select();
+    const done=()=>{
+      const nv=parseFloat(inp.value.replace(/[^\d.]/g,'')); editing=null;
+      if(nv&&nv>0&&nv!==d.a){d.a=nv;save();toast('اتعدّل');}
+      render();
+    };
+    inp.addEventListener('blur',done,{once:true});
+    inp.addEventListener('keydown',e=>{if(e.key==='Enter')inp.blur();if(e.key==='Escape'){editing=null;render();}});
+  };
+  vEl.onclick=startEdit;
+  vEl.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();startEdit();}};
+  el.querySelector('.del').onclick=()=>{
+    data.daily=data.daily.filter(x=>x.id!==d.id);
+    doc.months[key()].daily=data.daily;
+    save(); render(); toast('اتمسح');
+  };
+  return el;
+}
 function renderHist(){
   const box=$('histList');
   if(!data.daily.length){box.innerHTML=`<div class="empty"><b>مفيش مصاريف الشهر ده</b>سجّل أول مصروف من تاب "تسجيل".</div>`;return;}
   box.innerHTML='';
-  [...data.daily].sort((a,b)=>b.t-a.t).forEach(d=>{
-    const el=document.createElement('div'); el.className='item';
-    const dt=new Date(d.t);
-    el.innerHTML=`<i class="bar" style="background:${COLOR[d.b]}"></i>
-      <div class="t"><b>${d.c}</b><small>${dt.getDate()} ${AR[dt.getMonth()]} · ${BUCKET[d.b]}</small></div>
-      <div class="v" role="button" tabindex="0" title="دوس عشان تعدّل">${fmt(d.a)}</div>
-      <button class="del" aria-label="امسح">×</button>`;
-    const vEl=el.querySelector('.v');
-    const startEdit=()=>{
-      if(editing)return; editing=d.id;
-      const inp=document.createElement('input');
-      inp.className='vin'; inp.inputMode='decimal'; inp.value=d.a;
-      vEl.replaceWith(inp); inp.focus(); inp.select();
-      const done=()=>{
-        const nv=parseFloat(inp.value.replace(/[^\d.]/g,'')); editing=null;
-        if(nv&&nv>0&&nv!==d.a){d.a=nv;save();toast('اتعدّل');}
-        render();
-      };
-      inp.addEventListener('blur',done,{once:true});
-      inp.addEventListener('keydown',e=>{if(e.key==='Enter')inp.blur();if(e.key==='Escape'){editing=null;render();}});
-    };
-    vEl.onclick=startEdit;
-    vEl.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();startEdit();}};
-    el.querySelector('.del').onclick=()=>{
-      data.daily=data.daily.filter(x=>x.id!==d.id);
-      doc.months[key()].daily=data.daily;
-      save();render();toast('اتمسح');
-    };
-    box.appendChild(el);
-  });
+  [...data.daily].sort((a,b)=>b.t-a.t).forEach(d=>box.appendChild(itemRow(d)));
   const tot=data.daily.reduce((s,d)=>s+d.a,0);
   const f=document.createElement('div'); f.className='item';
   f.innerHTML=`<i class="bar" style="background:var(--accent)"></i>
@@ -990,9 +1014,8 @@ $('copyCsv').onclick=()=>{
 };
 $('expAll').onclick=()=>{
   const ok=dlFile('daftar-'+stamp()+'.json',JSON.stringify(doc));
-  toast(ok?'نزل ملف النسخة':'التنزيل مش شغال — استخدم «انسخ الداتا كنص»');
+  toast(ok?'الملف نزل على الموبايل':'التنزيل مش شغال هنا');
 };
-$('expClip').onclick=()=>clip(JSON.stringify(doc),'كل الداتا اتنسخت — احفظها في نوت');
 $('impAll').onclick=()=>$('impFile').click();
 $('impFile').onchange=e=>{
   const f=e.target.files&&e.target.files[0]; if(!f)return;
